@@ -389,6 +389,43 @@ class InterfazEstado:
 			(320, 310),
 		)
 
+	def dibujar_estado_reciclaje(self, pantalla, game_state, ventana_recursos):
+		ancho = 260
+		alto = 230
+		separacion = 12
+
+		ventana = pygame.Rect(
+			ventana_recursos.left - ancho - separacion,
+			ventana_recursos.centery - alto // 2,
+			ancho,
+			alto,
+		)
+
+		# Fondo temporal mientras no tengamos la imagen.
+		pygame.draw.rect(
+			pantalla,
+			(35, 43, 48),
+			ventana,
+		)
+
+		pygame.draw.rect(
+			pantalla,
+			(190, 180, 140),
+			ventana,
+			2,
+		)
+
+		if self.text_renderer is not None:
+			self.text_renderer.dibujar_texto(
+				self.fuente,
+				"RECICLAJE",
+				True,
+				(255, 255, 255),
+				(ventana.x + 15, ventana.y + 12),
+			)
+
+		# Aquí agregaremos el estado del reciclaje.
+
 	def _cargar_icono_cosecha(self, nombre_archivo):
 				ruta_icono = os.path.join(
 					os.path.dirname(__file__), "..", "projectFarm", "assets", nombre_archivo
@@ -401,8 +438,15 @@ class InterfazEstado:
 		ancho = 320
 		alto = 310
 
+		ancho_panel_reciclaje = 260
+		separacion_paneles = 12
+
+		ancho_total = ancho_panel_reciclaje + separacion_paneles + ancho
+
+		inicio_x = (pantalla.get_width() - ancho_total) // 2
+
 		ventana = pygame.Rect(
-			(pantalla.get_width() - ancho) // 2,
+			inicio_x + ancho_panel_reciclaje + separacion_paneles,
 			(pantalla.get_height() - alto) // 2,
 			ancho,
 			alto,
@@ -413,6 +457,7 @@ class InterfazEstado:
 			ventana.topleft,
 		)
 
+		
 		if self.text_renderer is not None:
 			self.text_renderer.dibujar_texto(
 				self.fuente,
@@ -460,6 +505,16 @@ class InterfazEstado:
 			),
 		]
 
+		self.dibujar_estado_reciclaje(
+			pantalla,
+			game_state,
+			ventana,
+		)
+		self.dibujar_estado_expediciones(
+			pantalla,
+			game_state,
+			ventana,
+		)
 		y = ventana.y + 48
 
 		for icono, nombre, cantidad in recursos:
@@ -475,7 +530,11 @@ class InterfazEstado:
 				)
 
 			y += 32
-
+		self.dibujar_estado_reciclaje(
+			pantalla,
+			game_state,
+			ventana,
+		)
 		if self.text_renderer is not None:
 			self.text_renderer.dibujar_texto(
 				self.fuente_ayuda,
@@ -485,6 +544,353 @@ class InterfazEstado:
 				(ventana.centerx, ventana.bottom - 8),
 				ancla="midbottom",
 			)
+
+
+	
+	def dibujar_estado_reciclaje(self, pantalla, game_state, ventana_recursos):
+		ancho = 190
+		alto = 175
+		separacion = 10
+
+		alto_total_notas = 175 + 10 + 145
+
+		ventana = pygame.Rect(
+			ventana_recursos.left - ancho - separacion,
+			ventana_recursos.centery - alto_total_notas // 2,
+			ancho,
+			alto,
+		)
+
+		color_papel = (249, 232, 151)
+		color_sombra = (0, 0, 0, 65)
+		color_texto = (75, 62, 35)
+		color_linea = (224, 205, 125)
+		color_cinta = (230, 215, 165)
+
+		sombra = pygame.Surface(ventana.size, pygame.SRCALPHA)
+		pygame.draw.rect(
+			sombra,
+			color_sombra,
+			sombra.get_rect().inflate(-4, -4),
+			border_radius=3,
+		)
+
+		pantalla.blit(sombra, (ventana.x + 5, ventana.y + 6))
+
+		pygame.draw.rect(pantalla, color_papel, ventana)
+		pygame.draw.rect(pantalla, (225, 207, 137), ventana, 2)
+
+		tamano_doblez = 17
+
+		pygame.draw.polygon(
+			pantalla,
+			(226, 209, 147),
+			[
+				(ventana.right - tamano_doblez, ventana.top),
+				(ventana.right, ventana.top + tamano_doblez),
+				(ventana.right - tamano_doblez, ventana.top + tamano_doblez),
+			],
+		)
+
+		pygame.draw.line(
+			pantalla,
+			(205, 186, 125),
+			(ventana.right - tamano_doblez, ventana.top),
+			(ventana.right - tamano_doblez, ventana.top + tamano_doblez),
+			1,
+		)
+
+		cinta = pygame.Rect(
+			ventana.centerx - 24,
+			ventana.y - 4,
+			48,
+			12,
+		)
+		pygame.draw.rect(pantalla, color_cinta, cinta)
+
+		for y in range(ventana.y + 48, ventana.bottom - 10, 25):
+			pygame.draw.line(
+				pantalla,
+				color_linea,
+				(ventana.x + 12, y),
+				(ventana.right - 12, y),
+				1,
+			)
+
+		if self.text_renderer is None:
+			return
+
+		self.text_renderer.dibujar_texto(
+			self.fuente_ayuda,
+			"RECICLAJE",
+			True,
+			color_texto,
+			(ventana.x + 12, ventana.y + 12),
+		)
+
+		# El edificio todavía no fue construido.
+		if not game_state.reciclajeComprado:
+			lineas = [
+				"Transforma la",
+				"chatarra en",
+				"materiales útiles.",
+				"",
+				"Construye el edificio",
+				"de reciclaje para",
+				"comenzar.",
+			]
+
+			fuente_descripcion = LocalizedFont(None, 16)
+
+			y = ventana.y + 52
+
+			for linea in lineas:
+				if linea:
+					self.text_renderer.dibujar_texto(
+						fuente_descripcion,
+						linea,
+						True,
+						color_texto,
+						(ventana.x + 12, y),
+					)
+				y += 17
+
+		elif game_state.estado_procesamiento == "procesandose":
+
+			dias_transcurridos = (
+				game_state.dia_actual
+				- game_state.dia_inicio_procesamiento
+			)
+
+			dias_restantes = max(0, 2 - dias_transcurridos)
+
+			self.text_renderer.dibujar_texto(
+				self.fuente_ayuda,
+				"Procesando...",
+				True,
+				(76, 112, 65),
+				(ventana.x + 12, ventana.y + 52),
+			)
+
+			self.text_renderer.dibujar_texto(
+				self.fuente_ayuda,
+				f"Chatarra: {game_state.chatarra_en_proceso}",
+				True,
+				color_texto,
+				(ventana.x + 12, ventana.y + 88),
+			)
+
+			if dias_restantes > 0:
+				texto_dias = f"Faltan {dias_restantes} dias"
+				color_dias = (145, 91, 35)
+			else:
+				texto_dias = "Listo para retirar"
+				color_dias = (76, 112, 65)
+
+			self.text_renderer.dibujar_texto(
+				self.fuente_ayuda,
+				texto_dias,
+				True,
+				color_dias,
+				(ventana.x + 12, ventana.y + 125),
+			)
+
+		else:
+
+			self.text_renderer.dibujar_texto(
+				self.fuente_ayuda,
+				"Sin actividad",
+				True,
+				color_texto,
+				(ventana.x + 12, ventana.y + 65),
+			)
+
+			self.text_renderer.dibujar_texto(
+				self.fuente_ayuda,
+				"No hay reciclajes",
+				True,
+				color_texto,
+				(ventana.x + 12, ventana.y + 95),
+			)
+
+			self.text_renderer.dibujar_texto(
+				self.fuente_ayuda,
+				"en curso.",
+				True,
+				color_texto,
+				(ventana.x + 12, ventana.y + 120),
+			)
+
+
+
+	def dibujar_estado_expediciones(self, pantalla, game_state, ventana_recursos):
+		ancho = 190
+		alto = 145
+		separacion = 10
+
+		alto_total_notas = 175 + 10 + 145
+
+		ventana = pygame.Rect(
+			ventana_recursos.left - ancho - separacion,
+			ventana_recursos.centery - alto_total_notas // 2 + 175 + 10,
+			ancho,
+			alto,
+		)
+
+		# Colores de papel azul.
+		color_papel = (180, 215, 225)
+		color_borde = (125, 175, 190)
+		color_texto = (40, 65, 75)
+		color_linea = (145, 190, 200)
+		color_cinta = (205, 225, 225)
+
+		# Sombra.
+		sombra = pygame.Surface(ventana.size, pygame.SRCALPHA)
+		pygame.draw.rect(
+			sombra,
+			(0, 0, 0, 65),
+			sombra.get_rect().inflate(-4, -4),
+		)
+		pantalla.blit(sombra, (ventana.x + 5, ventana.y + 6))
+
+		# Papel.
+		pygame.draw.rect(pantalla, color_papel, ventana)
+		pygame.draw.rect(pantalla, color_borde, ventana, 2)
+
+		# Doble esquina.
+		tamano_doblez = 17
+		pygame.draw.polygon(
+			pantalla,
+			(155, 195, 205),
+			[
+				(ventana.right - tamano_doblez, ventana.top),
+				(ventana.right, ventana.top + tamano_doblez),
+				(ventana.right - tamano_doblez, ventana.top + tamano_doblez),
+			],
+		)
+
+		pygame.draw.line(
+			pantalla,
+			color_borde,
+			(ventana.right - tamano_doblez, ventana.top),
+			(ventana.right - tamano_doblez, ventana.top + tamano_doblez),
+			1,
+		)
+
+		# Cinta adhesiva.
+		cinta = pygame.Rect(ventana.centerx - 24, ventana.y - 4, 48, 12)
+		pygame.draw.rect(pantalla, color_cinta, cinta)
+
+		# Líneas decorativas.
+		for y in range(ventana.y + 45, ventana.bottom - 8, 27):
+			pygame.draw.line(
+				pantalla,
+				color_linea,
+				(ventana.x + 12, y),
+				(ventana.right - 12, y),
+				1,
+			)
+
+		if self.text_renderer is None:
+			return
+
+		fuente = self.fuente_ayuda
+
+		# Título.
+		self.text_renderer.dibujar_texto(
+			fuente,
+			"EXPEDICIONES",
+			True,
+			color_texto,
+			(ventana.x + 12, ventana.y + 12),
+		)
+
+		
+		# El edificio todavía no fue construido.
+		if not game_state.expedicionesComprado:
+			lineas = [
+				"Envía el Rover a",
+				"explorar Marte y",
+				"descubrir recursos.",
+				"",
+				"Construye el centro",
+				"de expediciones.",
+			]
+
+			fuente_descripcion = LocalizedFont(None, 16)
+
+			y = ventana.y + 47
+
+			for linea in lineas:
+				if linea:
+					self.text_renderer.dibujar_texto(
+						fuente_descripcion,
+						linea,
+						True,
+						color_texto,
+						(ventana.x + 12, y),
+					)
+				y += 16
+
+		else:
+			destino = game_state.expedicion_activa
+
+			if destino is not None:
+				nombres_destinos = {
+					"jezero": "Cráter Jezero",
+					"marineris": "Valles Marineris",
+					"olimpo": "Monte Olimpo",
+				}
+
+				nombre_destino = nombres_destinos.get(destino, destino)
+
+				dias_restantes = max(
+					0,
+					game_state.dia_finalizacion_expedicion
+					- game_state.dia_actual,
+				)
+
+				self.text_renderer.dibujar_texto(
+					fuente,
+					"Rover en misión",
+					True,
+					(130, 95, 35),
+					(ventana.x + 12, ventana.y + 48),
+				)
+
+				self.text_renderer.dibujar_texto(
+					fuente,
+					nombre_destino,
+					True,
+					color_texto,
+					(ventana.x + 12, ventana.y + 75),
+				)
+
+				texto_dias = (
+					"Regreso pendiente"
+					if dias_restantes == 0
+					else f"Faltan {dias_restantes} días"
+				)
+
+				self.text_renderer.dibujar_texto(
+					fuente,
+					texto_dias,
+					True,
+					(130, 95, 35),
+					(ventana.x + 12, ventana.y + 102),
+				)
+
+			else:
+				self.text_renderer.dibujar_texto(
+					fuente,
+					"Rover disponible",
+					True,
+					(55, 125, 85),
+					(ventana.x + 12, ventana.y + 60),
+				)
+
+
+
 
 	def dibujar(
 		self,

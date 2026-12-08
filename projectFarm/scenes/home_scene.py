@@ -1,6 +1,6 @@
 
 import os
-
+import math
 import pygame
 
 from engine.input import obtener_posicion_mouse
@@ -25,6 +25,7 @@ class HomeScene:
     INTERVALO_FRAME_SUENO = 250
     CORREOS_POR_PAGINA = 5
     INTERVALO_COMPRA_SEMILLAS = 300
+    PRECIO_YUYO = 1
     PRECIOS_SEMILLAS = {
         1: 2,
         2: 5,
@@ -37,7 +38,10 @@ class HomeScene:
         self.game_state = game_state
         self.gestor_correos = GestorCorreos(game_state)
         self.gestor_correos.actualizar_dia(game_state.dia_actual)
+        self.tiempo_animacion_notificacion = pygame.time.get_ticks()
         self.correo_seleccionado = None
+        self.correo_traducido = None
+        self.lineas_correo = []
         self.pagina_correos = 0
         self.interfaz_estado = InterfazEstado()
         self.jugador = Jugador()
@@ -147,6 +151,50 @@ class HomeScene:
         pc.center = (425, 150)
         return pc
 
+    def preparar_correo_seleccionado(self):
+        correo = self.correo_seleccionado
+
+        if correo is None:
+            self.correo_traducido = None
+            self.lineas_correo = []
+            return
+
+        self.correo_traducido = translate(correo["mensaje"])
+
+        ancho_texto = 480 - 48
+        lineas = []
+
+        for parrafo in self.correo_traducido.split("\n"):
+            if not parrafo:
+                lineas.append("")
+                continue
+
+            palabras = parrafo.split()
+            linea_actual = ""
+
+            for palabra in palabras:
+                prueba = (
+                    f"{linea_actual} {palabra}"
+                    if linea_actual
+                    else palabra
+                )
+
+                if (
+                    self.fuente_menu_pc.size(prueba)[0] > ancho_texto
+                    and linea_actual
+                ):
+                    lineas.append(linea_actual)
+                    linea_actual = palabra
+                else:
+                    linea_actual = prueba
+
+            if linea_actual:
+                lineas.append(linea_actual)
+
+            lineas.append("")
+
+        self.lineas_correo = lineas
+
     def _actualizar_compra_continua(self, limites_pantalla):
         if self.semilla_presionada is None:
             return
@@ -198,6 +246,18 @@ class HomeScene:
         self.game_state.agregar_creditos(creditos)
         return creditos
 
+    def vender_yuyos(self):
+        cantidad = self.game_state.yuyos_recolectados
+        creditos = cantidad * self.PRECIO_YUYO
+
+        if cantidad <= 0:
+            return 0
+
+        self.game_state.yuyos_recolectados = 0
+        self.game_state.agregar_creditos(creditos)
+
+        return creditos
+
     def _obtener_semillas_disponibles(self):
         semillas = []
         for tipo_cultivo, cultivo in CULTIVOS.items():
@@ -214,15 +274,26 @@ class HomeScene:
                 semillas.append((tipo_cultivo, cultivo))
         return semillas
 
+    
     def _obtener_rectangulo_menu_pc(self, limites_pantalla):
         if self.menu_pc == "leer_correo":
-            alto = 360
+            alto_contenido = sum(
+                self.fuente_menu_pc.get_linesize()
+                + (5 if not linea else 0)
+                for linea in self.lineas_correo
+            )
+
+            # Espacio para título, remitente, asunto, cuerpo y botón Volver.
+            alto = max(360, 140 + alto_contenido + 52 + 16)
+
         elif self.menu_pc == "correos":
             filas = len(self._obtener_opciones_menu_pc())
             alto = 136 + filas * 44
+
         elif self.menu_pc == "principal":
             filas = len(self._obtener_opciones_menu_pc())
             alto = 136 + filas * 44
+
         else:
             filas = len(self._obtener_semillas_disponibles()) + 1
             alto = 136 + filas * 44
@@ -263,6 +334,11 @@ class HomeScene:
                 ("Comprar semillas", "comprar"),
                 ("Vender cosechas", "vender"),
                 ("Vender materiales (5 cr. c/u)", "vender_materiales"),
+                (
+                    f"Vender malezas (1 cr. c/u) - "
+                    f"Tienes {self.game_state.yuyos_recolectados}",
+                    "vender_malezas",
+                ),
                 (
                     f"Leer correos ({self.gestor_correos.cantidad_no_leidos()})",
                     "correos",
@@ -395,6 +471,20 @@ class HomeScene:
                 )
                 self.menu_pc = None
 
+            elif accion == "vender_malezas":
+                cantidad = self.game_state.yuyos_recolectados
+                creditos = self.vender_yuyos()
+
+                if creditos:
+                    self.sonido_vender.play()
+
+                self._mostrar_mensaje_pc(
+                    f"Vendiste {cantidad} malezas por {creditos} créditos."
+                    if cantidad > 0
+                    else "No tienes maleza para vender."
+                )
+                self.menu_pc = None
+
             elif accion == "correos":
                 self.menu_pc = "correos"
                 self.pagina_correos = 0
@@ -414,6 +504,7 @@ class HomeScene:
 
                 if self.correo_seleccionado is not None:
                     self.gestor_correos.marcar_leido(identificador)
+                    self.preparar_correo_seleccionado()
                     self.menu_pc = "leer_correo"
 
             elif accion == "paginar_correos":
@@ -447,6 +538,45 @@ class HomeScene:
                         pygame.time.get_ticks() + self.INTERVALO_COMPRA_SEMILLAS
                     )
             return
+
+    def dibujar_notificacion_pc(self, pantalla, pc):
+        if self.gestor_correos.cantidad_no_leidos() <= 0:
+            return
+
+        tiempo = pygame.time.get_ticks() - self.tiempo_animacion_notificacion
+
+        # Animación de escala.
+        escala = 1.0 + math.sin(tiempo / 250) * 0.18
+
+        # Pequeño movimiento vertical.
+        desplazamiento_y = math.sin(tiempo / 400) * 4
+
+        tamano_base = 32
+        tamano = round(tamano_base * escala)
+
+        fuente = pygame.font.Font(None, tamano + 12)
+        superficie = fuente.render("!", False, (255, 220, 70))
+
+        # Contorno oscuro para mejorar la visibilidad.
+        contorno = fuente.render("!", False, (60, 35, 15))
+
+        rect = superficie.get_rect(
+            midbottom=(
+                pc.centerx,
+                pc.top + 30 + desplazamiento_y,
+            )
+        )
+
+        # Dibujar contorno.
+        for dx, dy in (
+            (-2, 0),
+            (2, 0),
+            (0, -2),
+            (0, 2),
+        ):
+            pantalla.blit(contorno, rect.move(dx, dy))
+
+        pantalla.blit(superficie, rect)
 
     def _comprar_semilla(self, tipo_cultivo):
         cultivo = CULTIVOS[tipo_cultivo]
@@ -635,11 +765,10 @@ class HomeScene:
 
         color_texto = (255, 255, 255)
         margen = 24
-        ancho_texto = rect_dialogo.width - margen * 2
 
         self.text_renderer.dibujar_texto(
             self.fuente_menu_pc,
-            f"De: {correo['remitente']}",
+            f"De: {translate(correo['remitente'])}",
             True,
             (180, 210, 255),
             (rect_dialogo.left + margen, rect_dialogo.top + 65),
@@ -647,7 +776,7 @@ class HomeScene:
 
         self.text_renderer.dibujar_texto(
             self.fuente_menu_pc,
-            correo["asunto"],
+            translate(correo["asunto"]),
             True,
             color_texto,
             (rect_dialogo.left + margen, rect_dialogo.top + 95),
@@ -660,51 +789,38 @@ class HomeScene:
             (rect_dialogo.right - margen, rect_dialogo.top + 125),
         )
 
+        
         y = rect_dialogo.top + 140
         alto_linea = self.fuente_menu_pc.get_linesize()
 
-        for parrafo in translate(correo["mensaje"]).split("\n"):
-            if not parrafo:
-                y += alto_linea
-                continue
+        # Área disponible para el cuerpo del correo.
+        area_texto = pygame.Rect(
+            rect_dialogo.left + margen,
+            y,
+            rect_dialogo.width - margen * 2,
+            max(0, rect_dialogo.bottom - 52 - y - 8),
+        )
 
-            palabras = parrafo.split()
-            linea_actual = ""
+        clip_anterior = pantalla.get_clip()
+        pantalla.set_clip(area_texto)
 
-            for palabra in palabras:
-                prueba = (
-                    f"{linea_actual} {palabra}"
-                    if linea_actual
-                    else palabra
-                )
-
-                if (
-                    self.fuente_menu_pc.size(prueba)[0] > ancho_texto
-                    and linea_actual
-                ):
-                    self.text_renderer.dibujar_texto(
-                        self.fuente_menu_pc,
-                        linea_actual,
-                        True,
-                        color_texto,
-                        (rect_dialogo.left + margen, y),
-                    )
-                    y += alto_linea
-                    linea_actual = palabra
-                else:
-                    linea_actual = prueba
-
-            if linea_actual:
+        for linea in self.lineas_correo:
+            if linea:
                 self.text_renderer.dibujar_texto(
                     self.fuente_menu_pc,
-                    linea_actual,
+                    linea,
                     True,
                     color_texto,
                     (rect_dialogo.left + margen, y),
                 )
-                y += alto_linea
 
-            y += 5
+            y += alto_linea
+
+            if not linea:
+                y += 5
+
+        pantalla.set_clip(clip_anterior)
+
 
     def dibujar_mensaje_pc(self, pantalla):
         superficie = self.fuente.render(
@@ -868,7 +984,7 @@ class HomeScene:
                 reproducir_sonido_pc()
                 self.menu_pc = "principal"
                 self.mensaje_pc = None
-
+        
     def draw(self, pantalla):
         pantalla.fill((0, 0, 0))
         limites_pantalla = pantalla.get_rect()
@@ -888,6 +1004,7 @@ class HomeScene:
         pc = self.obtener_pc(limites_pantalla)
         #pygame.draw.rect(pantalla, (95, 125, 135), pc)
         #pygame.draw.rect(pantalla, (60, 45, 30), pc, 3)
+        self.dibujar_notificacion_pc(pantalla, pc)
 
         
         if self.transicion_sueno_inicio is None:

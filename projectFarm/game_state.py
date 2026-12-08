@@ -77,6 +77,7 @@ class GameState:
         self.correos_leidos = []
         self.correos_programados = {}
         self.tormenta_arena = False
+        self.yuyos_recolectados = 0
 
     def agregar_creditos(self, cantidad):
         self.creditos += cantidad

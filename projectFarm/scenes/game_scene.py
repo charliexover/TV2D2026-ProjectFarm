@@ -5,6 +5,7 @@ import xml.etree.ElementTree as ET
 
 import pygame
 
+from engine.cloud_shadows import CloudShadows
 from engine.input import obtener_posicion_mouse
 from projectFarm.localization import LocalizedFont, translate
 from pytmx import TiledTileLayer
@@ -104,9 +105,13 @@ class GameScene:
 		self.radar_visible = game_state.radarComprado
 		self.acumulador_viento_x = 0.0
 		self.pausado = False
+		self.yuyos_recolectados = 0
 		self.primera_entrada = True
 		self.puerta_reentrada = "casa"
 		self.fondo = self._cargar_fondo()
+		self.sombras_nubes = CloudShadows(
+			self.fondo.get_size()
+		)
 		self.efectos_power = {
 			nombre: EfectoPower(x, y)
 			for nombre, (x, y) in self.energia_mapa.items()
@@ -118,6 +123,8 @@ class GameScene:
 		self.camera = Camera()
 		self.origen_mapa = (0, 0)
 		self.particulas = None
+		self.capas_tormenta = None
+		self.tamano_capas_tormenta = None
 		self.splash_riego = SistemaSplashAgua()
 		self.efecto_cosecha = EfectoCosecha()
 		self.descargaDatos1Comprado = False
@@ -301,6 +308,18 @@ class GameScene:
 			),
 		}
 
+	def _obtener_capas_tormenta(self, tamano):
+		if self.tamano_capas_tormenta != tamano:
+			capa1 = pygame.Surface(tamano, pygame.SRCALPHA)
+			capa1.fill((190, 45, 20, 100))
+
+			capa2 = pygame.Surface(tamano, pygame.SRCALPHA)
+			capa2.fill((205, 105, 45, 45))
+
+			self.capas_tormenta = (capa1, capa2)
+			self.tamano_capas_tormenta = tamano
+
+		return self.capas_tormenta
 
 	def obtener_parcela_jugador(self, jugador, posicion=None):
 		if not self.game_state.parcela1Disponible:
@@ -847,6 +866,7 @@ class GameScene:
 		return any(rectangulo_mapa.colliderect(colision) for colision in colisiones)
 
 	def update(self, teclas, limites_pantalla, eventos=()):
+		self.sombras_nubes.update()
 		for nombre, efecto in self.efectos_power.items():
 			indice_power = int(nombre.removeprefix("Power")) - 1
 			efecto.actualizar(
@@ -1207,6 +1227,7 @@ class GameScene:
 					self.inventario.slot_seleccionado == Inventario.SLOT_MANO
 					and parcela_clickeada.retirar_seca()
 				):
+					self.game_state.yuyos_recolectados += 1
 					self.efecto_accion.play()
 
 			elif parcela_clickeada.obtener_etapa() == "cosechable":
@@ -1632,6 +1653,14 @@ class GameScene:
 
 		if self.game_state.parcela1Disponible:
 			for parcela in self.parcelas_por_nodo["Parcela1"]:
+
+				rect_pantalla = parcela.rectangulo.move(
+					self.camera.screen_offset
+				)
+
+				if not rect_pantalla.colliderect(limites_pantalla):
+					continue
+
 				parcela.dibujar(
 					pantalla,
 					self.game_state.dia_actual,
@@ -1640,6 +1669,7 @@ class GameScene:
 					self.sprites_tierra,
 					dibujar_planta=False,
 				)
+
 				parcelas_visibles.append(parcela)
 
 
@@ -1660,7 +1690,7 @@ class GameScene:
 
 		
 		
-				
+		
 		# Tercera pasada: dibujar las semillas detrás del jugador
 		# y ordenar los tomates crecidos por profundidad Y.
 
@@ -1748,12 +1778,10 @@ class GameScene:
 			efecto.dibujar(pantalla, desplazamiento_efectos_power)
 
 		if self.game_state.tormenta_arena:
-			capa_tormenta = pygame.Surface(
-				pantalla.get_size(),
-				pygame.SRCALPHA,
+			capa1, _ = self._obtener_capas_tormenta(
+				pantalla.get_size()
 			)
-			capa_tormenta.fill((190, 45, 20, 100))
-			pantalla.blit(capa_tormenta, (0, 0))
+			pantalla.blit(capa1, (0, 0))
 		
 		# Durante el desmayo, mantener la animación de sueño.
 		if self.transicion_desmayo_inicio is not None:
@@ -1775,18 +1803,19 @@ class GameScene:
 				posicion_sueno.move_ip(self.camera.screen_offset)
 				pantalla.blit(sprite_sueno, posicion_sueno)
 		
-		#for i, cuadrado in enumerate(self.cuadrados):
-			#pygame.draw.rect(pantalla, self.colores_cuadrados[i], cuadrado)
-			#pygame.draw.rect(pantalla, (30, 30, 30), cuadrado, 2)
-		
 		if self.game_state.tormenta_arena:
-			capa_tormenta = pygame.Surface(
-				pantalla.get_size(),
-				pygame.SRCALPHA,
+			_, capa2 = self._obtener_capas_tormenta(
+				pantalla.get_size()
 			)
-			capa_tormenta.fill((205, 105, 45, 45))
-			pantalla.blit(capa_tormenta, (0, 0))
+			pantalla.blit(capa2, (0, 0))
 
+		# Sombras procedurales de nubes.
+		self.sombras_nubes.draw(
+			pantalla,
+			self.camera,
+			self.origen_mapa,
+		)
+	
 		if self.minijuego_power.activo:
 			self.restablecer_cursor()
 			self.minijuego_power.dibujar(pantalla)

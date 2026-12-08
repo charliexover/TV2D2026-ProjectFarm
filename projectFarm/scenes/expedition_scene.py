@@ -455,15 +455,13 @@ class ExpeditionScene:
             rect_monitor = self._obtener_rectangulo_monitor(limites_pantalla)
             zona_mars = self.zona_mars_monitor.move(rect_monitor.topleft)
             for evento in eventos:
-                if evento.type == pygame.KEYDOWN and evento.key == pygame.K_e:
-                    self.monitor_abierto = False
-                    self.arrastrando_mapa = False
-                elif (
-                    evento.type == pygame.MOUSEBUTTONDOWN
-                    and evento.button == 3
+                if evento.type == pygame.KEYDOWN and evento.key in (
+                    pygame.K_e,
+                    pygame.K_ESCAPE,
                 ):
                     self.monitor_abierto = False
                     self.arrastrando_mapa = False
+                    return
                 elif (
                     evento.type == pygame.MOUSEBUTTONDOWN
                     and evento.button == 1
@@ -653,7 +651,7 @@ class ExpeditionScene:
             pantalla.set_clip(recorte_previo)
             self.text_renderer.dibujar_texto(
                 self.fuente,
-                "Arrastra para explorar | E o clic derecho: cerrar",
+                "Arrastra para explorar | E o Esc: cerrar",
                 True,
                 (255, 255, 255),
                 (50, 10),
@@ -714,6 +712,19 @@ class ExpeditionScene:
             rect_fondo.left + self.pc_mapa[0],
             rect_fondo.top + self.pc_mapa[1],
         )
+        # Interacción con el Rover.
+        zona_rover = self.rover.rectangulo.move(rect_fondo.topleft)
+        zona_rover = zona_rover.inflate(30, 30)
+
+        if self.jugador.rectangulo.colliderect(zona_rover):
+            self.text_renderer.dibujar_texto(
+                self.fuente,
+                "E: interactuar con rover",
+                True,
+                (255, 255, 255),
+                (pantalla.get_width() // 2, 20),
+                ancla="midtop",
+            )
         if self.jugador.rectangulo.colliderect(pc.inflate(40, 40)):
             self.text_renderer.dibujar_texto(
                 self.fuente,
@@ -1085,8 +1096,8 @@ class ExpeditionScene:
         )
 
     def _obtener_rectangulo_hitos(self, limites_pantalla):
-        ancho = min(680, limites_pantalla.width - 30)
-        alto = min(520, limites_pantalla.height - 30)
+        ancho = min(620, limites_pantalla.width - 30)
+        alto = min(390, limites_pantalla.height - 30)
 
         return pygame.Rect(
             limites_pantalla.centerx - ancho // 2,
@@ -1199,7 +1210,7 @@ class ExpeditionScene:
                 (100, 200, 240),
                 (x_texto, y),
             )
-            y += 23
+            y += 18
 
             cantidad_actual = getattr(
                 self.game_state,
@@ -1315,9 +1326,9 @@ class ExpeditionScene:
                         ),
                     )
 
-                y += 28
+                y += 23
 
-            y += 5
+            y += 2
 
         # Instrucción para cerrar la ventana.
         self.text_renderer.dibujar_texto(

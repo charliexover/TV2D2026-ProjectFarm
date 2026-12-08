@@ -1,5 +1,5 @@
 import re
-
+from functools import lru_cache
 import pygame
 
 
@@ -25,6 +25,30 @@ _TRANSLATIONS = {
     "Repollo": "Cabbage",
     "repollo": "cabbage",
     "[Nuevo] ": "[New] ",
+    "Transforma la": "Turn",
+    "chatarra en": "scrap into",
+    "Envía el Rover a": "Send the Rover to",
+    "explorar Marte y": "explore Mars and",
+    "descubrir recursos.": "discover resources.",
+    "Construye el centro": "Build the expedition",
+    "de expediciones.": "center to get started.",
+    "materiales útiles.": "useful materials.",
+    "Construye el edificio": "Build the recycling",
+    "de reciclaje para": "facility to get",
+    "comenzar.": "started.",
+    "RECICLAJE": "RECYCLING",
+    "Procesando...": "Processing...",
+    "Chatarra:": "Scrap:",
+    "Faltan": "Remaining",
+    "Sin actividad": "No activity",
+    "No hay reciclajes": "No recycling",
+    "en curso.": "in progress.",
+    "Listo para retirar": "Ready to collect",
+    "EXPEDICIONES": "EXPEDITIONS",
+    "Rover en misión": "Rover on mission",
+    "Rover disponible": "Rover available",
+    "Faltan": "Remaining",
+    "Regreso pendiente": "Return pending",
     "Permite romper muros no muy solidos.": "Allows you to break weak walls.",
     "Espacio vacío - iniciar guardado nuevo": "Empty Slot - Start a New Game",
     "Archivo de guardado no disponible": "Save file unavailable",
@@ -33,6 +57,7 @@ _TRANSLATIONS = {
     "Selecciona un guardado": "Select a Save",
     "Haz clic en un guardado.": "Click a save slot.",
     "Nombre del jugador": "Player Name",
+    "No tienes maleza para vender.": "You don't have any weeds to sell.",
     "Escribe el nombre de tu personaje.": "Enter your character's name.",
     "Elige tu mascota": "Choose Your Pet",
     "Nombre de tu mascota": "Pet's Name",
@@ -114,7 +139,7 @@ _TRANSLATIONS = {
     "E: procesar hasta 20 de chatarra": "E: process up to 20 scrap",
     "E: retirar": "E: collect",
     "Necesitas chatarra": "You need scrap",
-    "Arrastra para explorar | E o clic derecho: cerrar": "Drag to explore | E or right-click: close",
+    "Arrastra para explorar | E o Esc: cerrar": "Drag to explore | E or Esc: close",
     "Pulsa E o ESC para cerrar": "Press E or Esc to close",
     "Esc: cerrar": "Esc: close",
     "E: interactuar con antena": "E: interact with the antenna",
@@ -201,6 +226,7 @@ _TRANSLATIONS = {
     "Idioma": "Language",
     "Español": "Spanish",
     "Inglés": "English",
+    "Vender malezas (1 cr. c/u) - ": "Sell Weeds (1 cr. each) -",
     "Espacio vacío - iniciar guardado nuevo": "Empty Slot - Start a New Game",
     "Archivo de guardado no disponible": "Save file unavailable",
     "Haz clic en un guardado o pulsa 1, 2 o 3.": "Click a save slot or press 1, 2, or 3.",
@@ -296,6 +322,7 @@ _TRANSLATIONS = {
     "Numero de cuenta": "Account number",
     "En construcción": "Under construction",
     "E: interactuar con antena": "E: interact with antenna",
+    "E: interactuar con rover": "E: interact with rover",
     "Compuestas en OFFBEAT Demo por Charliexover": "Composed in OFFBEAT Demo by Charliexover",
     "Efectos de sonido editados con AudioMass - Audio editor": "Sound effects edited with AudioMass - Audio editor",
     "Fuente: NASA Mars Trek Mars Mapping Portal": "Source: NASA Mars Trek Mars Mapping Portal",
@@ -325,6 +352,9 @@ _TRANSLATIONS = {
 }
 
 _TEMPLATES = (
+    ("Chatarra: {}", "Scrap: {}"),
+    ("Faltan {} dias", "{} days remaining"),
+    ("Faltan {} días", "{} days remaining"),
     ("Tiempo de crecimiento: {} días", "Growth Time: {} days"),
     ("Compraste una semilla de {} por {} créditos.", "You bought a {} seed for {} credits."),
     ("Créd. acumulados: {}", "Total Credits: {}"),
@@ -335,6 +365,9 @@ _TEMPLATES = (
     ("Materiales: {}", "Materials: {}"),
     ("Chatarra: {}", "Scrap: {}"),
     ("Guardado {}", "Save {}"),
+    ("Tienes {}", "You have {}"),
+    ("Vendiste {} malezas por {} créditos.", "You sold {} weeds for {} credits."),
+    ("Vender malezas (1 cr. c/u) - Tienes {}","Sell Weeds (1 cr. each) - You have  {}"),
     ("Continuar - Día {} | Créditos: {}", "Continue - Day {} | Credits: {}"),
     ("Continuar - Día {} | Créditos: {}", "Continue - Day {} | Credits: {}"),
     ("No se pudo abrir la partida: {}", "Could not open save: {}"),
@@ -481,43 +514,60 @@ def _normalizar_clave(texto):
     """Ignora saltos de línea y espacios repetidos al comparar traducciones."""
     return " ".join(texto.split())
 
+_TRANSLATIONS_NORMALIZED = {
+    _normalizar_clave(original): traduccion
+    for original, traduccion in _TRANSLATIONS.items()
+}
 
 def translate(text):
-    if _language == LANGUAGE_SPANISH or not isinstance(text, str):
+    if not isinstance(text, str):
+        return text
+
+    return _translate_cached(text, _language)
+
+
+@lru_cache(maxsize=8192)
+def _translate_cached(text, language):
+    if language == LANGUAGE_SPANISH:
         return text
 
     stripped = text.strip()
+
     leading_whitespace = text[: len(text) - len(text.lstrip())]
     trailing_whitespace = text[len(text.rstrip()) :]
 
-    # Primero se intenta traducir el texto completo. Los saltos de línea
-    # internos se consideran espacios únicamente durante la comparación.
     clave_normalizada = _normalizar_clave(stripped)
 
-    for original, traduccion in _TRANSLATIONS.items():
-        if _normalizar_clave(original) == clave_normalizada:
-            return f"{leading_whitespace}{traduccion}{trailing_whitespace}"
+    # 1. Búsqueda directa: O(1).
+    traduccion = _TRANSLATIONS_NORMALIZED.get(clave_normalizada)
 
-    # También se normalizan los espacios antes de comprobar las plantillas.
+    if traduccion is not None:
+        return f"{leading_whitespace}{traduccion}{trailing_whitespace}"
+
+    # 2. Comprobar plantillas dinámicas.
     for pattern, template in _COMPILED_TEMPLATES:
         match = pattern.match(clave_normalizada)
+
         if match:
             translated = template.format(
-                *(translate(value) for value in match.groups())
+                *(
+                    _translate_cached(value, language)
+                    for value in match.groups()
+                )
             )
+
             return f"{leading_whitespace}{translated}{trailing_whitespace}"
 
-    # Si el texto completo no tiene traducción, se traducen sus líneas
-    # individualmente, conservando los saltos de línea originales.
+    # 3. Traducir individualmente las líneas.
     if "\n" in stripped:
         translated = "\n".join(
-            translate(line) for line in stripped.split("\n")
+            _translate_cached(line, language)
+            for line in stripped.split("\n")
         )
+
         return f"{leading_whitespace}{translated}{trailing_whitespace}"
 
     return text
-
-
 
 
 class LocalizedFont:

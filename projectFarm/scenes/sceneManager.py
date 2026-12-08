@@ -373,6 +373,7 @@ class SceneManager:
             "mejorExpedicionComprada",
             "radarComprado",
             "trajeAntiTormentaComprado",
+            "yuyos_recolectados",
         }
         valores_opcionales_por_defecto = {
             "parcela1Comprada": True,
@@ -430,6 +431,7 @@ class SceneManager:
             "mejorExpedicionComprada": False,
             "radarComprado": False,
             "trajeAntiTormentaComprado": False,
+            "yuyos_recolectados": 0,
         }
         # Campos antiguos que ya no se utilizan desde que se eliminaron
         # los tanques de oxígeno del mapa.
@@ -493,6 +495,10 @@ class SceneManager:
                     raise ValueError(f"El valor guardado de {nombre} no es valido.")
             elif type(valor) is not type(valor_inicial):
                 raise ValueError(f"El valor guardado de {nombre} no es valido.")
+            
+        if estado_guardado["yuyos_recolectados"] < 0:
+            raise ValueError("La cantidad de malezas guardada no es valida.")
+
         for nombre in (
             "semilla_zanahoria",
             "semilla_papa",
@@ -743,11 +749,20 @@ class SceneManager:
                 and evento.key == pygame.K_ESCAPE
                 for evento in eventos
             ):
-                self.menu_opciones.abierto = True
-                self.menu_opciones.pagina = "principal"
-                self.menu_opciones.seleccion = 0
-                self.granja.pausado = True
-                return
+                # Si hay una ventana abierta en Expediciones,
+                # dejamos que ExpeditionScene procese el ESC.
+                if not (
+                    self.escena_actual is self.expedicion
+                    and (
+                        self.expedicion.monitor_abierto
+                        or self.expedicion.ventana_hitos_rover
+                    )
+                ):
+                    self.menu_opciones.abierto = True
+                    self.menu_opciones.pagina = "principal"
+                    self.menu_opciones.seleccion = 0
+                    self.granja.pausado = True
+                    return
 
         escenas_interiores = (
             self.casa,
